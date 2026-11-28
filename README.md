@@ -1,82 +1,61 @@
 # beancount-parser
 
-A TypeScript parser for the [Beancount](https://beancount.github.io/) plain text accounting format, built with ANTLR4.
+A TypeScript parser for the [Beancount](https://beancount.github.io/) plain text accounting format.
 
-## About Beancount
+The grammar in `src/grammar/Beancount.g4` is generated with [antlr-ng](https://github.com/mike-lischke/antlr-ng) and runs on [antlr4ng](https://github.com/mike-lischke/antlr4ng). It mirrors Beancount **master / v3** (a superset of v2 here: single-letter and `/FUTURES` currencies).
 
-Beancount is a double-entry bookkeeping system that uses plain text files with a simple syntax to record financial transactions. It was created by Martin Blais and is designed to be:
-
-- **Plain text**: Human-readable and version-control friendly
-- **Double-entry**: Mathematically rigorous accounting principles
-- **Programmable**: Extensible with Python plugins and scripts
-- **Precise**: Supports multiple currencies, cost tracking, and complex scenarios
-
-This parser provides a TypeScript/JavaScript interface to parse Beancount files and extract structured data for analysis, reporting, or integration with other tools.
-
-## Table of Contents
-
-- [Features](#features)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Supported Beancount Syntax](#supported-beancount-syntax)
-- [Grammar Reference](#grammar-reference)
-- [Data Model](#data-model)
-- [Documentation](#documentation)
-- [Development](#development)
-- [License](#license)
-
-## Features
-
-- Full Beancount syntax support
-- Strongly-typed TypeScript models
-- ANTLR4-based grammar for robust parsing
-- Comprehensive unit tests
+This library parses text into a typed model. It does not interpolate incomplete amounts, does not check that transactions balance, does not require accounts to be opened first, and does not execute `include`, `plugin`, `query`, or `pad`.
 
 ## Installation
 
 ```bash
-# Using npm
 npm install beancount-parser
-
-# Using yarn
-yarn add beancount-parser
-
-# Using bun
-bun add beancount-parser
+# or: yarn add beancount-parser
+# or: bun add beancount-parser
 ```
 
 ## Usage
 
-### Basic Example
-
 ```typescript
-import { BeancountParser } from 'beancount-parser';
+import { BeancountParser, Transaction } from 'beancount-parser';
 
-// Parse Beancount content
 const beancountContent = `
-2023-01-01 open Assets:Checking USD
-2023-01-01 open Expenses:Food USD
-
 2023-01-15 * "Grocery Store" "Weekly shopping"
   Assets:Checking    -85.40 USD
   Expenses:Food       85.40 USD
-
-2023-01-31 balance Assets:Checking 1914.60 USD
 `;
 
 const result = BeancountParser.parse(beancountContent);
 
-// Access the parsed data
-console.log(result.directives.length); // 4
-const transaction = result.directives[2] as Transaction;
+console.log(result.directives.length); // 1
+const transaction = result.directives[0] as Transaction;
 console.log(transaction.payee); // "Grocery Store"
 console.log(transaction.postings.length); // 2
 ```
 
-### Advanced Features
+### Errors
+
+`parse()` never returns a partially recovered file. Any lexer or parser error throws a `BeancountSyntaxError` listing every problem in source order. If the syntax is valid, the same error lists every value error the grammar cannot reject, as upstream Beancount does: invalid dates (`2022-02-30`), duplicate metadata keys or cost components, `1/0` and other non-finite numbers, popping an absent tag, and tags still pushed at end of file:
 
 ```typescript
-// Parse complex transactions with costs and prices
+import { BeancountParser, BeancountSyntaxError } from 'beancount-parser';
+
+try {
+  BeancountParser.parse('2022-01-01 open\n');
+} catch (e) {
+  if (e instanceof BeancountSyntaxError) {
+    console.log(e.errors); // [{ line: 1, column: 15, message: "missing ACCOUNT at '\\n'" }]
+  }
+}
+```
+
+`line` is 1-based, `column` 0-based. Each directive and posting also carries a `location` with the same convention.
+
+### Cost and price annotations
+
+```typescript
+import { BeancountParser, Transaction } from 'beancount-parser';
+
 const investmentContent = `
 2023-03-15 * "Broker" "Buy shares"
   Assets:Investments:Brokerage  10 AAPL {250.00 USD} @ 255.00 USD
@@ -85,157 +64,41 @@ const investmentContent = `
 
 const result = BeancountParser.parse(investmentContent);
 const txn = result.directives[0] as Transaction;
-const posting = txn.postings[0];
+const posting = txn.postings[0]!;
 
-console.log(posting.amount.number); // 10
-console.log(posting.amount.currency); // "AAPL"
-console.log(posting.cost.amount.number); // 250.00
-console.log(posting.priceAnnotation.amount.number); // 255.00
+console.log(posting.amount?.number); // 10
+console.log(posting.amount?.currency); // "AAPL"
+console.log(posting.cost?.amount?.number); // 250
+console.log(posting.priceAnnotation?.amount?.number); // 255
 ```
 
-### Working with Different Directive Types
+`Cost.amount` is per-unit (`{...}`); `Cost.total` is total cost (`{{...}}` or `{# ...}`). `@` is per-unit price, `@@` is total. Posting amounts may omit the number or the currency (`IncompleteAmount`).
 
-```typescript
-import { 
-  Transaction, 
-  Balance, 
-  Open, 
-  Price, 
-  Note 
-} from 'beancount-parser';
+## Data model
 
-const content = `
-2023-01-01 open Assets:Checking USD
-2023-01-15 price EUR 1.08 USD
-2023-01-20 note Assets:Checking "Opened new account"
-2023-01-31 balance Assets:Checking 1000.00 USD
-`;
+Directive classes: `Transaction`, `Balance`, `Open`, `Close`, `Price`, `Note`, `Document`, `Event`, `Query`, `Commodity`, `Pad`, `Custom`, `Option`, `Plugin`, `Include`.
 
-const result = BeancountParser.parse(content);
+Postings keep their flag, cost (`amount` per-unit, `total`, `date`, `label`, `merge`) and price annotation. `pushtag`/`poptag` tags are added to the transactions between them; `pushmeta`/`popmeta` are accepted but not applied yet. Those four directives have no model objects.
 
-result.directives.forEach(directive => {
-  if (directive instanceof Open) {
-    console.log(`Opened account: ${directive.account}`);
-  } else if (directive instanceof Price) {
-    console.log(`Price: ${directive.currency} = ${directive.amount.number} ${directive.amount.currency}`);
-  } else if (directive instanceof Note) {
-    console.log(`Note: ${directive.comment}`);
-  } else if (directive instanceof Balance) {
-    console.log(`Balance: ${directive.account} = ${directive.amount.number} ${directive.amount.currency}`);
-  }
-});
-```
-
-## Supported Beancount Syntax
-
-This parser supports the complete Beancount syntax including:
-
-### Core Directives
-- **Transactions** - Double-entry bookkeeping entries with postings
-- **Account Operations** - Opening and closing accounts (`open`, `close`)
-- **Balance Assertions** - Verify account balances at specific dates
-- **Price Directives** - Record market prices for commodities
-
-### Additional Directives
-- **Notes** - Attach comments to accounts
-- **Documents** - Link external files to accounts
-- **Events** - Record important events
-- **Queries** - Define custom queries
-- **Commodity** - Declare commodity properties
-- **Pad** - Automatic account balancing
-- **Custom** - User-defined directive types
-
-### Advanced Features
-- **Cost Tracking** - Investment cost basis with `{cost}` notation
-- **Price Annotations** - Current market prices with `@` notation
-- **Metadata** - Key-value pairs attached to directives
-- **Tags and Links** - Transaction categorization with `#tags` and `^links`
-- **Multi-currency** - Support for multiple currencies and commodities
-
-### Configuration
-- **Options** - Global parser and behavior settings
-- **Plugins** - Extensibility through plugin system
-- **Includes** - File composition and organization
-
-For complete syntax documentation and examples, see [SYNTAX.md](./SYNTAX.md).
-
-For practical examples and common patterns, see [EXAMPLES.md](./EXAMPLES.md).
-
-For a quick syntax reference, see [QUICK_REFERENCE.md](./QUICK_REFERENCE.md).
-
-## Documentation
-
-This repository includes comprehensive documentation for Beancount syntax:
+## Syntax docs
 
 | Document | Description |
 |----------|-------------|
-| [SYNTAX.md](./SYNTAX.md) | Complete Beancount syntax reference with detailed explanations |
-| [EXAMPLES.md](./EXAMPLES.md) | Practical examples including personal finance, business, and investment tracking |
-| [QUICK_REFERENCE.md](./QUICK_REFERENCE.md) | Quick reference guide for common syntax patterns |
-| [Grammar File](./src/grammar/Beancount.g4) | ANTLR4 grammar definition |
-
-### Key Topics Covered
-
-- **Basic Syntax**: Dates, accounts, amounts, comments
-- **Transactions**: Simple and complex transaction patterns
-- **Investment Tracking**: Cost basis, price annotations, lot tracking
-- **Multi-currency**: Foreign exchange and international transactions
-- **Business Accounting**: Invoicing, accounts payable/receivable
-- **Advanced Features**: Metadata, tags, links, custom directives
-- **File Organization**: Best practices for structuring Beancount files
-- **Error Prevention**: Common mistakes and how to avoid them
-
-## Grammar Reference
-
-This parser is built using ANTLR4 with a comprehensive grammar that covers all Beancount syntax. The grammar file is located at `src/grammar/Beancount.g4` and defines:
-
-- **Lexical rules** for tokens (dates, numbers, account names, etc.)
-- **Parser rules** for all directive types and their structure
-- **Proper handling** of indentation, comments, and metadata
-
-The grammar supports:
-- All standard Beancount directive types
-- Complex posting syntax with costs and price annotations
-- Metadata and tag/link syntax
-- Proper error handling and recovery
-- Full compatibility with the official Beancount syntax
-
-## Data Model
-
-The parser generates a strongly-typed object model with classes for all Beancount directives:
-
-- `Transaction` - Financial transactions with postings
-- `Balance` - Balance assertions
-- `Open` / `Close` - Account lifecycle management
-- `Price` - Commodity price records
-- `Note` / `Document` - Account annotations
-- `Event` / `Query` - Events and custom queries
-- `Commodity` - Commodity declarations
-- `Pad` - Account padding directives
-- `Custom` - Custom directive types
-- `Option` / `Plugin` / `Include` - Configuration directives
+| [SYNTAX.md](./SYNTAX.md) | Syntax this parser accepts |
+| [EXAMPLES.md](./EXAMPLES.md) | Parseable examples |
+| [QUICK_REFERENCE.md](./QUICK_REFERENCE.md) | Common patterns |
+| [Beancount.g4](./src/grammar/Beancount.g4) | Grammar (source of truth) |
 
 ## Development
 
-### Prerequisites
-
 - Node.js 16+ or Bun
-- ANTLR4 runtime
-
-### Setup
+- No Java: `antlr-ng` generates `src/parser/` (committed TypeScript)
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/beancount-parser.git
+git clone https://github.com/thomaszdxsn/beancount-parser.git
 cd beancount-parser
-
-# Install dependencies
 bun install
-
-# Generate parser from grammar
-bun run antlr4
-
-# Run tests
+bun run generate   # after editing src/grammar/Beancount.g4
 bun test
 ```
 

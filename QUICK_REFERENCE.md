@@ -1,180 +1,111 @@
-# Beancount Quick Reference
+# Beancount quick reference
 
-A quick reference for the most commonly used Beancount syntax elements.
+Patterns this parser accepts. It does not check balances or that accounts were opened.
 
-## Basic Structure
+## Transaction
 
 ```
-DATE [FLAG] [PAYEE] [NARRATION]
+DATE FLAG ["PAYEE"] ["NARRATION"] [#tag] [^link]
   ACCOUNT  AMOUNT
   ACCOUNT  AMOUNT
 ```
 
-## Common Directives
+Flag: `*` `!` `#` `&` `?` `%`, `A`–`Z`, or `txn` (same as `*`). Indent postings with any leading whitespace.
 
-| Directive | Syntax | Example |
-|-----------|--------|---------|
-| **Transaction** | `DATE FLAG "PAYEE" "NARRATION"` | `2023-01-15 * "Store" "Groceries"` |
-| **Open Account** | `DATE open ACCOUNT [CURRENCIES]` | `2023-01-01 open Assets:Checking USD` |
-| **Close Account** | `DATE close ACCOUNT` | `2023-12-31 close Assets:OldAccount` |
-| **Balance** | `DATE balance ACCOUNT AMOUNT` | `2023-01-31 balance Assets:Checking 1500.00 USD` |
-| **Price** | `DATE price COMMODITY AMOUNT` | `2023-01-15 price EUR 1.08 USD` |
-| **Note** | `DATE note ACCOUNT "COMMENT"` | `2023-01-15 note Assets:Checking "New account"` |
+## Directives
 
-## Account Types
+| Directive | Example |
+|-----------|---------|
+| Transaction | `2023-01-15 * "Store" "Groceries"` |
+| Open | `2023-01-01 open Assets:Checking USD,EUR "FIFO"` |
+| Close | `2023-12-31 close Assets:OldAccount` |
+| Balance | `2023-01-31 balance Assets:Checking 1500.00 ~ 0.01 USD` |
+| Price | `2023-01-15 price EUR 1.08 USD` |
+| Note | `2023-01-15 note Assets:Checking "New account" #t` |
+| Document | `2023-01-15 document Assets:Checking "stmt.pdf" ^l` |
+| Commodity | `2023-01-01 commodity USD` |
+| Pad | `2023-01-01 pad Assets:Checking Equity:Opening-Balances` |
+| Event | `2023-01-01 event "location" "Paris"` |
+| Query | `2023-12-31 query "cash" "SELECT 1"` |
+| Custom | `2023-01-15 custom "budget" Expenses:Food 500.00 USD` |
+| Option | `option "title" "My Finances"` |
+| Plugin | `plugin "beancount.plugins.auto_accounts"` |
+| Include | `include "accounts.beancount"` |
+| Tags | `pushtag #trip` / `poptag #trip` |
+| Meta | `pushmeta location: "Paris"` / `popmeta location:` |
 
-| Type | Prefix | Examples |
-|------|--------|----------|
-| **Assets** | `Assets:` | `Assets:Checking`, `Assets:Investments:Brokerage` |
-| **Liabilities** | `Liabilities:` | `Liabilities:CreditCard:Visa`, `Liabilities:Mortgage` |
-| **Income** | `Income:` | `Income:Salary`, `Income:Investments:Dividends` |
-| **Expenses** | `Expenses:` | `Expenses:Food`, `Expenses:Transportation:Gas` |
-| **Equity** | `Equity:` | `Equity:Opening-Balances`, `Equity:Retained-Earnings` |
+## Accounts
 
-## Transaction Flags
+`Type:Name` (`Assets:Checking`). First component capital (or non-ASCII); later components capital, digit, or non-ASCII. Hyphens ok (`Equity:Opening-Balances`).
 
-| Flag | Meaning | Usage |
-|------|---------|--------|
-| `*` | Cleared | Normal, verified transactions |
-| `!` | Pending | Unverified or pending transactions |
-| `#` `?` `&` `/` `^` | Custom | User-defined meanings |
+## Amounts, cost, price
 
-## Amount and Cost Syntax
+| Syntax | Meaning |
+|--------|---------|
+| `100.50 USD` | Amount |
+| `3,000.50 USD` | Thousands separators |
+| `(1 + 2) * 3 USD` | Arithmetic |
+| `10 AAPL {150.00 USD}` | Per-unit cost |
+| `10 AAPL {{1500.00 USD}}` | Total cost |
+| `10 AAPL {10 # 5 USD}` | Per-unit and total |
+| `10 AAPL {*}` | Merge cost |
+| `{150.00 USD, 2023-01-15, "lot"}` | Cost date and label |
+| `10 AAPL @ 155.00 USD` | Per-unit price |
+| `10 AAPL @@ 1550.00 USD` | Total price |
+| `100.00 ~ 0.01 USD` | Balance with tolerance |
 
-| Syntax | Description | Example |
-|--------|-------------|---------|
-| `100.50 USD` | Simple amount | Basic currency amount |
-| `10 AAPL {150.00 USD}` | Cost basis | Investment with cost per share |
-| `10 AAPL @ 155.00 USD` | Price annotation | Current market price |
-| `{150.00 USD, 2023-01-15}` | Cost with date | Cost basis with acquisition date |
-| `{{1500.00 USD}}` | Total cost | Total cost for all units |
+## Dates
 
-## Metadata Syntax
+`YYYY-MM-DD` or `YYYY/M/D`, years 17xx–20xx. `2023/1/2` is valid. `2022-02-30` throws.
+
+## Metadata, tags, links
 
 ```
-2023-01-15 * "Store" "Purchase"
+2023-01-15 * "Store" "Purchase" #food ^receipt-1
   category: "essential"
-  receipt: "receipt_001.jpg"
   Assets:Checking  -100.00 USD
-  Expenses:Food     100.00 USD
-    subcategory: "groceries"
+    tip: 18.50 USD
 ```
 
-## Tags and Links
+Keys: lowercase then `[A-Za-z0-9_-]+` then `:`. Values: string, account, date, commodity, tag, `TRUE`/`FALSE`, `NULL`, amount, number, or empty.
 
-```
-2023-01-15 * "Transfer" ^link-001 #transfer #monthly
-  Assets:Checking  -500.00 USD
-  Assets:Savings    500.00 USD
-```
+## Common patterns
 
-## Date Format
+Salary:
 
-Always use ISO format: `YYYY-MM-DD`
-- ✅ `2023-01-15`
-- ❌ `01/15/2023`
-- ❌ `15-01-2023`
-
-## Common Patterns
-
-### Monthly Salary
 ```
 2023-01-31 * "Employer" "January salary"
   Assets:Checking     3000.00 USD
   Income:Salary      -3000.00 USD
 ```
 
-### Credit Card Purchase
+Credit-card purchase and payment:
+
 ```
 2023-01-15 * "Store" "Purchase"
   Liabilities:CreditCard  -85.00 USD
   Expenses:Shopping        85.00 USD
-```
 
-### Credit Card Payment
-```
 2023-02-01 * "Credit Card Payment"
   Liabilities:CreditCard  1200.00 USD
   Assets:Checking        -1200.00 USD
 ```
 
-### Investment Purchase
-```
-2023-01-15 * "Broker" "Buy stock"
-  Assets:Investments  10 AAPL {150.00 USD}
-  Assets:Checking    -1500.00 USD
-```
+FX:
 
-### Currency Exchange
 ```
 2023-01-15 * "Bank" "Currency exchange"
-  Assets:USD  -1000.00 USD @ 0.92 EUR
-  Assets:EUR    920.00 EUR
+  Assets:Checking:USD  -1000.00 USD @ 0.92 EUR
+  Assets:Checking:EUR    920.00 EUR
 ```
 
-## File Organization
+## Syntax errors (this parser)
 
-```beancount
-;; 1. Options and plugins
-option "title" "My Finances"
-plugin "beancount.plugins.auto_accounts"
+- Missing flag: `2023-01-15 "Store"`
+- Lowercase account component: `assets:checking`
+- Unquoted payee: `2023-01-15 * Store "x"`
+- Unindented posting
+- Blank line between postings
+- Tag/link line after the first posting
 
-;; 2. Account declarations
-2023-01-01 open Assets:Checking USD
-2023-01-01 open Expenses:Food USD
-
-;; 3. Opening balances
-2023-01-01 * "Opening Balance"
-  Assets:Checking  1000.00 USD
-  Equity:Opening-Balances
-
-;; 4. Transactions (chronological order)
-2023-01-15 * "Store" "Groceries"
-  Assets:Checking  -85.00 USD
-  Expenses:Food     85.00 USD
-
-;; 5. Balance assertions
-2023-01-31 balance Assets:Checking 915.00 USD
-```
-
-## Common Errors to Avoid
-
-❌ **Unbalanced transactions**
-```
-2023-01-15 * "Store" 
-  Assets:Checking  -100.00 USD
-  Expenses:Food      50.00 USD  ; Missing 50.00 USD
-```
-
-❌ **Invalid account names**
-```
-assets:checking  ; Should start with capital letter
-```
-
-❌ **Wrong date format**
-```
-01/15/2023  ; Should be 2023-01-15
-```
-
-❌ **Missing quotes**
-```
-2023-01-15 * Store Name  ; Should be "Store Name"
-```
-
-❌ **Using unopened accounts**
-```
-; Missing: 2023-01-01 open Assets:NewAccount USD
-2023-01-15 * "Transaction"
-  Assets:NewAccount  100.00 USD
-```
-
-## Quick Setup Checklist
-
-1. ✅ Define all account types you'll use
-2. ✅ Open accounts before first use
-3. ✅ Use consistent account naming
-4. ✅ Include opening balances
-5. ✅ Add regular balance assertions
-6. ✅ Use meaningful descriptions
-7. ✅ Track investment costs and prices
-8. ✅ Organize with includes for large files
+Not syntax errors here: unbalanced postings, unopened accounts, `2023/01/15`.
