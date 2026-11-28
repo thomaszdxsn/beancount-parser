@@ -2,7 +2,7 @@
 
 A TypeScript parser for the [Beancount](https://beancount.github.io/) plain text accounting format.
 
-The grammar in `src/grammar/Beancount.g4` is generated with [antlr-ng](https://github.com/mike-lischke/antlr-ng) and runs on [antlr4ng](https://github.com/mike-lischke/antlr4ng). It mirrors Beancount **master / v3** (a superset of v2 here: single-letter and `/FUTURES` currencies).
+The parser in `src/parser/` is generated from `src/grammar/Beancount.g4` with [antlr-ng](https://github.com/mike-lischke/antlr-ng) and runs on [antlr4ng](https://github.com/mike-lischke/antlr4ng). It mirrors Beancount **master / v3** (a superset of v2 here: single-letter and `/FUTURES` currencies).
 
 This library parses text into a typed model. It does not interpolate incomplete amounts, does not check that transactions balance, does not require accounts to be opened first, and does not execute `include`, `plugin`, `query`, or `pad`.
 
@@ -91,7 +91,7 @@ Postings keep their flag, cost (`amount` per-unit, `total`, `date`, `label`, `me
 
 ## Development
 
-- Node.js 16+ or Bun
+- Node.js 18+ or Bun
 - No Java: `antlr-ng` generates `src/parser/` (committed TypeScript)
 
 ```bash

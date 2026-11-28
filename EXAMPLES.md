@@ -250,7 +250,7 @@ These throw `BeancountSyntaxError`. Unbalanced amounts and unopened accounts do 
 
 ```beancount
 ; invalid: missing flag
-2023-01-15 "Wrong date format"
+2023-01-15 "Missing flag"
   Assets:Checking  100.00 USD
   Income:Other    -100.00 USD
 

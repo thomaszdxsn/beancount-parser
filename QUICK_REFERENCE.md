@@ -1,16 +1,16 @@
 # Beancount quick reference
 
-Patterns this parser accepts. It does not check balances or that accounts were opened.
+Patterns this parser accepts. It does not check balances or that accounts were opened. `include`/`plugin`/`query`/`pad` are parsed only (not executed), and `pushmeta`/`popmeta` are accepted and ignored (not applied or balance-checked).
 
 ## Transaction
 
 ```
-DATE FLAG ["PAYEE"] ["NARRATION"] [#tag] [^link]
+DATE FLAG [["PAYEE"] "NARRATION"] [#tag] [^link]
   ACCOUNT  AMOUNT
   ACCOUNT  AMOUNT
 ```
 
-Flag: `*` `!` `#` `&` `?` `%`, `A`–`Z`, or `txn` (same as `*`). Indent postings with any leading whitespace.
+Flag: `*` `!` `#` `&` `?` `%`, `A`–`Z`, or `txn` (same as `*`). One string is the narration; two are payee then narration. Indent postings with any leading whitespace.
 
 ## Directives
 

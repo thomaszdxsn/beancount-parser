@@ -42,7 +42,7 @@ A single component (`Assets`) is not an account. `assets:checking` is a syntax e
 
 ## Amounts and numbers
 
-A complete amount is `number commodity`. Commodities are `USD`, `AAPL`, a single capital letter (`V`), or futures-style names (`/NQH21`, `NT.TO`).
+A complete amount is `number commodity`. Commodities are uppercase symbols such as `USD`, `AAPL`, or `NT.TO` (allowing `'`, `.`, `_`, `-` inside), a single capital letter (`V`), or `/`-prefixed futures names (`/NQH21`).
 
 Numbers may use thousands separators and arithmetic (`+` `-` `*` `/`, parentheses). `1/0` is a value error.
 
@@ -59,11 +59,11 @@ Postings may omit the number or the currency (interpolation is **not** done here
 ## Transactions
 
 ```
-DATE FLAG [PAYEE] [NARRATION] [#tags] [^links]
+DATE TXN_FLAG [PAYEE] [NARRATION] [#tags] [^links]
   [FLAG] ACCOUNT  [AMOUNT] [COST] [PRICE]
 ```
 
-- Flag is required: `*` `!` `#` `&` `?` `%`, a single `A`–`Z`, or the keyword `txn` (mapped to `*`).
+- Transaction flag is required: `*` `!` `#` `&` `?` `%`, a single `A`–`Z`, or the keyword `txn` (mapped to `*`). Posting flag is optional and accepts the same symbols except `txn`.
 - One string is the narration; two are payee then narration. A legacy `|` between them is allowed: `"Payee" | "Narration"`.
 - Strings are `"..."` with `\` escapes (`\n` `\t` `\r` `\f` `\b`; unknown escapes keep the character).
 
@@ -90,7 +90,7 @@ DATE FLAG [PAYEE] [NARRATION] [#tags] [^links]
 - `{*}` merge
 - optional date and label: `{150.00 USD, 2023-01-15, "lot1"}`
 - empty `{}` is allowed
-- `{per # total}` inside `{{...}}` is a value error
+- `per # total CUR` (or any `#` form) inside `{{...}}` is a value error
 - duplicate amount/date/label/merge components are value errors
 
 ### Price annotation
